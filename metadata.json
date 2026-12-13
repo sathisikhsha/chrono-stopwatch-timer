@@ -1,0 +1,6 @@
+{
+  "name": "Chrono",
+  "description": "A clean precision timer app with countdown and stopwatch modes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
