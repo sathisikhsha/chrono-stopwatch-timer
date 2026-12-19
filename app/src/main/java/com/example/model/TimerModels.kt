@@ -2,6 +2,7 @@ package com.example.model
 
 enum class ChronoTab {
     TIMER,
+    ALARM,
     STOPWATCH,
 }
 

@@ -197,41 +197,50 @@ private fun CompletionBanner(
                 .padding(bottom = 8.dp)
                 .testTag("completion_banner"),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.NotificationsActive,
                         contentDescription = null,
+                        modifier = Modifier.size(24.dp),
                     )
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.label_times_up),
                             style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
                         )
                         Text(
                             text = stringResource(R.string.label_times_up_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     OutlinedButton(
                         onClick = onDismissClick,
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
+                            .weight(1f)
+                            .height(48.dp)
                             .testTag("dismiss_completion_button"),
                     ) {
-                        Text(text = stringResource(R.string.action_dismiss))
+                        Text(
+                            text = stringResource(R.string.action_dismiss),
+                            maxLines = 1,
+                        )
                     }
                     Button(
                         onClick = onRestartClick,
@@ -240,10 +249,14 @@ private fun CompletionBanner(
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
+                            .weight(1f)
+                            .height(48.dp)
                             .testTag("restart_completion_button"),
                     ) {
-                        Text(text = stringResource(R.string.action_restart))
+                        Text(
+                            text = stringResource(R.string.action_restart),
+                            maxLines = 1,
+                        )
                     }
                 }
             }

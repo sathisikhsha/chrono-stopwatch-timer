@@ -1,11 +1,10 @@
 package com.example.ui
 
+import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,8 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -32,6 +33,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -52,11 +55,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.alarm.AlarmTimeCalculator
 import com.example.audio.AlertSoundPlayer
 import com.example.model.ChronoEvent
 import com.example.model.ChronoTab
 import com.example.model.CountdownStatus
+import com.example.ui.components.AlarmEditorSheet
+import com.example.ui.components.AlarmRingingDialog
 import com.example.ui.components.DurationKeypadSheet
+import com.example.ui.screens.AlarmScreen
 import com.example.ui.screens.StopwatchScreen
 import com.example.ui.screens.TimerScreen
 
@@ -64,11 +71,17 @@ import com.example.ui.screens.TimerScreen
 @Composable
 fun ChronoApp(
     viewModel: TimerViewModel = viewModel(),
+    alarmViewModel: AlarmViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val alarms by alarmViewModel.alarms.collectAsStateWithLifecycle()
+    val alarmEditorState by alarmViewModel.editorState.collectAsStateWithLifecycle()
+    val ringingAlarm by alarmViewModel.ringingAlarm.collectAsStateWithLifecycle()
+
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val soundPlayer = remember(context) { AlertSoundPlayer(context) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     DisposableEffect(soundPlayer) {
         onDispose { soundPlayer.stop() }
@@ -90,16 +103,44 @@ fun ChronoApp(
         }
     }
 
-    // Back gesture returns from secondary tab or closes duration sheet
+    LaunchedEffect(alarmViewModel) {
+        alarmViewModel.feedback.collect { feedback ->
+            val msg = when (feedback) {
+                is AlarmUiFeedback.AlarmSaved -> {
+                    val formatted = AlarmTimeCalculator.formatAlarmTimeSingle(
+                        feedback.hour,
+                        feedback.minute,
+                        DateFormat.is24HourFormat(context),
+                    )
+                    context.getString(R.string.alarm_saved_feedback, formatted)
+                }
+                is AlarmUiFeedback.AlarmSnoozed -> {
+                    context.getString(R.string.alarm_snoozed_feedback, feedback.minutes)
+                }
+            }
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    // Back gesture closes sheets or returns from secondary tab
     BackHandler(enabled = uiState.isDurationSheetOpen) {
         viewModel.closeDurationSheet()
     }
-    BackHandler(enabled = !uiState.isDurationSheetOpen && uiState.activeTab != ChronoTab.TIMER) {
+    BackHandler(enabled = alarmEditorState != null) {
+        alarmViewModel.closeEditor()
+    }
+    BackHandler(
+        enabled = !uiState.isDurationSheetOpen &&
+            alarmEditorState == null &&
+            uiState.activeTab != ChronoTab.TIMER
+    ) {
         viewModel.selectTab(ChronoTab.TIMER)
     }
 
     val isTimerRunningInBackground = uiState.countdown.status == CountdownStatus.RUNNING &&
         uiState.activeTab != ChronoTab.TIMER
+    val isAlarmRingingInBackground = ringingAlarm != null &&
+        uiState.activeTab != ChronoTab.ALARM
     val isStopwatchRunningInBackground = uiState.stopwatch.isRunning &&
         uiState.activeTab != ChronoTab.STOPWATCH
 
@@ -108,6 +149,7 @@ fun ChronoApp(
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -117,27 +159,29 @@ fun ChronoApp(
                         )
                     },
                     actions = {
-                        IconButton(
-                            onClick = { viewModel.toggleSound() },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("sound_toggle_button"),
-                        ) {
-                            Icon(
-                                imageVector = if (uiState.isSoundEnabled) {
-                                    Icons.Rounded.VolumeUp
-                                } else {
-                                    Icons.Rounded.VolumeOff
-                                },
-                                contentDescription = stringResource(
-                                    if (uiState.isSoundEnabled) R.string.cd_sound_on else R.string.cd_sound_off
-                                ),
-                                tint = if (uiState.isSoundEnabled) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
+                        if (uiState.activeTab == ChronoTab.TIMER) {
+                            IconButton(
+                                onClick = { viewModel.toggleSound() },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("sound_toggle_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isSoundEnabled) {
+                                        Icons.Rounded.VolumeUp
+                                    } else {
+                                        Icons.Rounded.VolumeOff
+                                    },
+                                    contentDescription = stringResource(
+                                        if (uiState.isSoundEnabled) R.string.cd_sound_on else R.string.cd_sound_off
+                                    ),
+                                    tint = if (uiState.isSoundEnabled) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -161,6 +205,19 @@ fun ChronoApp(
                             },
                             label = { Text(stringResource(R.string.tab_timer)) },
                             modifier = Modifier.testTag("timer_tab"),
+                        )
+                        NavigationBarItem(
+                            selected = uiState.activeTab == ChronoTab.ALARM,
+                            onClick = { viewModel.selectTab(ChronoTab.ALARM) },
+                            icon = {
+                                TabIcon(
+                                    tab = ChronoTab.ALARM,
+                                    selected = uiState.activeTab == ChronoTab.ALARM,
+                                    showActiveDot = isAlarmRingingInBackground,
+                                )
+                            },
+                            label = { Text(stringResource(R.string.tab_alarm)) },
+                            modifier = Modifier.testTag("alarm_tab"),
                         )
                         NavigationBarItem(
                             selected = uiState.activeTab == ChronoTab.STOPWATCH,
@@ -205,6 +262,20 @@ fun ChronoApp(
                         )
                         Spacer(modifier = Modifier.size(12.dp))
                         NavigationRailItem(
+                            selected = uiState.activeTab == ChronoTab.ALARM,
+                            onClick = { viewModel.selectTab(ChronoTab.ALARM) },
+                            icon = {
+                                TabIcon(
+                                    tab = ChronoTab.ALARM,
+                                    selected = uiState.activeTab == ChronoTab.ALARM,
+                                    showActiveDot = isAlarmRingingInBackground,
+                                )
+                            },
+                            label = { Text(stringResource(R.string.tab_alarm)) },
+                            modifier = Modifier.testTag("alarm_tab"),
+                        )
+                        Spacer(modifier = Modifier.size(12.dp))
+                        NavigationRailItem(
                             selected = uiState.activeTab == ChronoTab.STOPWATCH,
                             onClick = { viewModel.selectTab(ChronoTab.STOPWATCH) },
                             icon = {
@@ -242,6 +313,13 @@ fun ChronoApp(
                                 onDismissCompletionClick = viewModel::dismissCompletion,
                                 onRestartCompletionClick = viewModel::restartCountdown,
                             )
+                            ChronoTab.ALARM -> AlarmScreen(
+                                alarms = alarms,
+                                onAddAlarmClick = alarmViewModel::openNewAlarmEditor,
+                                onEditAlarmClick = alarmViewModel::openEditAlarmEditor,
+                                onToggleAlarm = alarmViewModel::toggleAlarm,
+                                onDeleteAlarm = { alarm -> alarmViewModel.deleteAlarm(alarm.id) },
+                            )
                             ChronoTab.STOPWATCH -> StopwatchScreen(
                                 state = uiState.stopwatch,
                                 onStartPauseClick = viewModel::startOrPauseStopwatch,
@@ -266,6 +344,25 @@ fun ChronoApp(
             onDismiss = viewModel::closeDurationSheet,
         )
     }
+
+    val editor = alarmEditorState
+    if (editor != null) {
+        AlarmEditorSheet(
+            initialState = editor,
+            onSave = alarmViewModel::saveAlarm,
+            onDelete = editor.editingId?.let { id -> { alarmViewModel.deleteAlarm(id) } },
+            onDismiss = alarmViewModel::closeEditor,
+        )
+    }
+
+    val ringing = ringingAlarm
+    if (ringing != null) {
+        AlarmRingingDialog(
+            alarm = ringing,
+            onSnooze = { alarmViewModel.snoozeRingingAlarm(ringing) },
+            onDismiss = { alarmViewModel.dismissRingingAlarm(ringing) },
+        )
+    }
 }
 
 @Composable
@@ -276,6 +373,7 @@ private fun TabIcon(
 ) {
     val icon = when (tab) {
         ChronoTab.TIMER -> if (selected) Icons.Rounded.HourglassTop else Icons.Outlined.HourglassEmpty
+        ChronoTab.ALARM -> if (selected) Icons.Rounded.Alarm else Icons.Outlined.Alarm
         ChronoTab.STOPWATCH -> if (selected) Icons.Rounded.Timer else Icons.Outlined.Timer
     }
 
